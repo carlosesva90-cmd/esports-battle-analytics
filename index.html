@@ -304,5 +304,53 @@ globalRender();view(location.hash.includes('~')&&!out.hidden?'compare':'group');
 const quickCompare=document.createElement('button');quickCompare.type='button';quickCompare.className='go quick-compare';quickCompare.textContent='Comparar dos jugadores · ver cuotas';quickCompare.onclick=()=>{view('compare');window.scrollTo({top:0,behavior:'instant'});};$('.global-controls').after(quickCompare);
 
 </script>
+<section id="racha" style="max-width:900px;margin:24px auto;padding:0 16px">
+<h2>Grupos: estado de los jugadores</h2>
+<p>Elige un grupo. El estado compara la última jornada de cada jugador con lo esperado contra esos rivales.</p>
+<select id="racha-sel" style="width:100%;padding:10px"></select>
+<div id="racha-out" style="overflow-x:auto"></div>
+</section>
+<script>
+(()=>{
+ const sel=document.getElementById('racha-sel'),out=document.getElementById('racha-out');
+ const grupos=new Map();
+ for(const t of Object.values(G.tournaments)){const g=grupos.get(t.key);if(!g||t.start>g.start)grupos.set(t.key,t)}
+ const lista=[...grupos.values()].sort((a,b)=>b.start.localeCompare(a.start));
+ lista.forEach((g,i)=>{const o=document.createElement('option');o.value=i;
+  const cuando=new Date(g.start).toLocaleString('es-CO',{timeZone:'America/Bogota',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  o.textContent=[cuando,g.format==='8min'?'8 min':'12 min',g.league,g.venue,g.players.join(', ')].join(' · ');sel.append(o)});
+ function ver(){
+  out.textContent='';const g=lista[sel.value];if(!g)return;
+  const R=G.rows[g.format],previos={};
+  const hasta=d=>previos[d]??=(()=>{const T={};let goles=0,n=0;
+   for(const [dia,,a,b,x,y] of R){if(dia>=d)continue;
+    for(const [j,gf,gc] of [[a,x,y],[b,y,x]]){const t=T[j]??=[0,0,0];t[0]++;t[1]+=gf;t[2]+=gc;goles+=gf;n++}}
+   const mu=n?goles/n:1;return{T,mu,f:(j,i)=>{const t=T[j]??[0,0,0];return (t[i]+20*mu)/(t[0]+20)}}})();
+  const filas=g.players.map(nombre=>{
+   const id=G.names.indexOf(nombre),mios=R.filter(r=>r[2]===id||r[3]===id);
+   if(!mios.length)return{nombre,pj:0};
+   const ult=Math.max(...mios.map(r=>r[0])),P=hasta(ult);
+   let v=0,e=0,gf=0,gc=0,pj=0,hv=0,dif=0,esp=0,tot=0;
+   for(const [d,,a,b,x,y] of mios){
+    const yo=a===id,r=yo?b:a,m=yo?x:y,c=yo?y:x;v+=m>c;e+=m===c;gf+=m;gc+=c;
+    if(d!==ult)continue;
+    const ef=P.f(id,1)*P.f(r,2)/P.mu,ec=P.f(r,1)*P.f(id,2)/P.mu;
+    pj++;hv+=m>c;dif+=m-c;esp+=ef-ec;tot+=ef+ec}
+   const z=(dif-esp)/Math.sqrt(tot),t=P.T[id]??[0,0,0];
+   const nivel=pj<4||!t[0]?'Pocos datos':z>=2?'Excelente':z>=1?'Muy bueno':z>-1?'Normal':z>-2?'Mal':'Muy mal';
+   const aviso=nivel!=='Pocos datos'&&t[0]>=30&&t[1]>t[2]&&z<=-1?'⚠️ Bueno en mala jornada':'';
+   return{nombre,pj:mios.length,v,e,p:mios.length-v-e,gf:(gf/mios.length).toFixed(1),gc:(gc/mios.length).toFixed(1),
+    dia:D.days[ult],hoy:hv+' de '+pj,dif,esp:esp.toFixed(1),nivel,aviso}});
+  const tabla=(titulo,cab,datos)=>{const h=document.createElement('h3');h.textContent=titulo;out.append(h);
+   const t=document.createElement('table');t.style.width='100%';
+   for(const v of [cab,...datos]){const tr=t.insertRow();for(const c of v)tr.insertCell().textContent=c??'–'}out.append(t)};
+  tabla('Última jornada de cada jugador',['Jugador','Fecha','Estado','Aviso','Ganados','Dif. de goles','Esperada'],
+   filas.map(s=>[s.nombre,s.dia,s.nivel??'Sin datos',s.aviso,s.hoy,s.dif,s.esp]));
+  tabla('Últimos 45 días (contra todos los rivales)',['Jugador','Partidos','Ganados','Empates','Perdidos','Goles a favor/P','Goles en contra/P'],
+   filas.map(s=>[s.nombre,s.pj,s.v,s.e,s.p,s.gf,s.gc]));
+ }
+ sel.onchange=ver;sel.value=0;ver();
+})();
+</script>
 </body>
 </html>
